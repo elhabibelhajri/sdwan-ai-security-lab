@@ -1,0 +1,286 @@
+# ===== BLOCK 1: system, interfaces =====
+config system global
+ set hostname "FGT-BR2"
+end
+config system interface
+ edit "port1"
+  set vdom "root"
+  set mode static
+  set ip 0.0.0.0 0.0.0.0
+  set allowaccess ping
+  set alias "LAN_TRUNK"
+ next
+ edit "port2"
+  set vdom "root"
+  set alias "WAN1_ISP1"
+  set mode static
+  set ip 100.64.1.10 255.255.255.252
+  set allowaccess ping
+ next
+ edit "port3"
+  set vdom "root"
+  set alias "WAN2_ISP2"
+  set mode static
+  set ip 100.65.1.10 255.255.255.252
+  set allowaccess ping
+ next
+ edit "VLAN210_USERS"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 210
+  set ip 192.168.210.1 255.255.255.0
+  set allowaccess ping
+ next
+ edit "VLAN220_IT"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 220
+  set ip 192.168.220.1 255.255.255.0
+  set allowaccess ping https ssh
+ next
+end
+# ===== BLOCK 2: underlay /32 routes (to HQ WAN addresses) =====
+config router static
+ edit 1
+  set dst 100.64.1.2 255.255.255.255
+  set gateway 100.64.1.9
+  set device "port2"
+ next
+ edit 2
+  set dst 100.65.1.2 255.255.255.255
+  set gateway 100.65.1.9
+  set device "port3"
+ next
+end
+# ===== BLOCK 3: DHCP =====
+config system dhcp server
+ edit 210
+  set interface "VLAN210_USERS"
+  set default-gateway 192.168.210.1
+  set netmask 255.255.255.0
+  config ip-range
+   edit 1
+    set start-ip 192.168.210.20
+    set end-ip 192.168.210.200
+   next
+  end
+ next
+ edit 220
+  set interface "VLAN220_IT"
+  set default-gateway 192.168.220.1
+  set netmask 255.255.255.0
+  config ip-range
+   edit 1
+    set start-ip 192.168.220.20
+    set end-ip 192.168.220.200
+   next
+  end
+ next
+end
+# ===== STOP HERE: ping 100.64.1.2 and 100.65.1.2 must work before continuing =====
+# ===== BLOCK 4: IPsec =====
+config vpn ipsec phase1-interface
+ edit "BR2-HQ-W1"
+  set interface "port2"
+  set ike-version 2
+  set peertype any
+  set remote-gw 100.64.1.2
+  set proposal aes256-sha256
+  set dhgrp 14
+  set dpd on-idle
+  set add-route disable
+  set psksecret LAB_CHANGE_ME_BR2_WAN1_32PLUS_CHARS
+ next
+ edit "BR2-HQ-W2"
+  set interface "port3"
+  set ike-version 2
+  set peertype any
+  set remote-gw 100.65.1.2
+  set proposal aes256-sha256
+  set dhgrp 14
+  set dpd on-idle
+  set add-route disable
+  set psksecret LAB_CHANGE_ME_BR2_WAN2_32PLUS_CHARS
+ next
+end
+config vpn ipsec phase2-interface
+ edit "BR2-HQ-W1-P2"
+  set phase1name "BR2-HQ-W1"
+  set proposal aes256-sha256
+  set src-subnet 0.0.0.0 0.0.0.0
+  set dst-subnet 0.0.0.0 0.0.0.0
+  set auto-negotiate enable
+ next
+ edit "BR2-HQ-W2-P2"
+  set phase1name "BR2-HQ-W2"
+  set proposal aes256-sha256
+  set src-subnet 0.0.0.0 0.0.0.0
+  set dst-subnet 0.0.0.0 0.0.0.0
+  set auto-negotiate enable
+ next
+end
+# ===== BLOCK 5: tunnel interface IPs =====
+config system interface
+ edit "BR2-HQ-W1"
+  set ip 10.255.21.2 255.255.255.255
+  set remote-ip 10.255.21.1 255.255.255.255
+  set allowaccess ping
+ next
+ edit "BR2-HQ-W2"
+  set ip 10.255.22.2 255.255.255.255
+  set remote-ip 10.255.22.1 255.255.255.255
+  set allowaccess ping
+ next
+end
+# ===== BLOCK 6: address objects =====
+config firewall address
+ edit "HQ_ADMIN"
+  set subnet 192.168.10.0 255.255.255.0
+ next
+ edit "HQ_IT"
+  set subnet 192.168.20.0 255.255.255.0
+ next
+ edit "HQ_SERVERS"
+  set subnet 192.168.30.0 255.255.255.0
+ next
+ edit "HQ_DMZ"
+  set subnet 192.168.70.0 255.255.255.0
+ next
+ edit "HQ_AI"
+  set subnet 192.168.80.0 255.255.255.0
+ next
+end
+config firewall addrgrp
+ edit "HQ_LANS"
+  set member "HQ_ADMIN" "HQ_IT" "HQ_SERVERS" "HQ_DMZ" "HQ_AI"
+ next
+end
+# ===== BLOCK 7: SD-WAN =====
+config system sdwan
+ set status enable
+ config zone
+  edit "HQ-SDWAN"
+  next
+ end
+ config members
+  edit 10
+   set interface "BR2-HQ-W1"
+   set zone "HQ-SDWAN"
+  next
+  edit 11
+   set interface "BR2-HQ-W2"
+   set zone "HQ-SDWAN"
+  next
+ end
+ config health-check
+  edit "HQ_SLA"
+   set server "192.168.30.1"
+   set protocol ping
+   set interval 1000
+   set failtime 5
+   set recoverytime 5
+   set members 10 11
+   config sla
+    edit 1
+     set link-cost-factor latency packet-loss
+     set latency-threshold 200
+     set packetloss-threshold 10
+    next
+   end
+  next
+ end
+ config service
+  edit 10
+   set name "HQ-WAN1-FIRST"
+   set mode sla
+   set dst "HQ_LANS"
+   config sla
+    edit "HQ_SLA"
+     set id 1
+    next
+   end
+   set priority-members 10 11
+  next
+ end
+end
+# ===== BLOCK 8: overlay routes =====
+config router static
+ edit 10
+  set dst 192.168.10.0 255.255.255.0
+  set sdwan-zone "HQ-SDWAN"
+ next
+ edit 20
+  set dst 192.168.20.0 255.255.255.0
+  set sdwan-zone "HQ-SDWAN"
+ next
+ edit 30
+  set dst 192.168.30.0 255.255.255.0
+  set sdwan-zone "HQ-SDWAN"
+ next
+ edit 70
+  set dst 192.168.70.0 255.255.255.0
+  set sdwan-zone "HQ-SDWAN"
+ next
+ edit 80
+  set dst 192.168.80.0 255.255.255.0
+  set sdwan-zone "HQ-SDWAN"
+ next
+end
+# ===== BLOCK 9: policies =====
+config firewall policy
+ edit 10
+  set name "USERS_TO_HQ"
+  set srcintf "VLAN210_USERS"
+  set dstintf "HQ-SDWAN"
+  set srcaddr "all"
+  set dstaddr "HQ_LANS"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS"
+  set logtraffic all
+ next
+ edit 11
+  set name "IT_TO_HQ"
+  set srcintf "VLAN220_IT"
+  set dstintf "HQ-SDWAN"
+  set srcaddr "all"
+  set dstaddr "HQ_LANS"
+  set action accept
+  set schedule "always"
+  set service "ALL"
+  set logtraffic all
+ next
+ edit 12
+  set name "HQ_TO_USERS"
+  set srcintf "HQ-SDWAN"
+  set dstintf "VLAN210_USERS"
+  set srcaddr "HQ_LANS"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS"
+  set logtraffic all
+ next
+ edit 13
+  set name "HQ_TO_IT"
+  set srcintf "HQ-SDWAN"
+  set dstintf "VLAN220_IT"
+  set srcaddr "HQ_LANS"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "SSH"
+  set logtraffic all
+ next
+end
+# ===== BLOCK 10: syslog to Ubuntu-AI =====
+config log syslogd setting
+ set status enable
+ set server "192.168.80.10"
+ set mode udp
+ set port 5514
+ set source-ip 192.168.210.1
+end
+config log syslogd filter
+ set severity information
+end

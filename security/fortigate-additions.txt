@@ -1,0 +1,35 @@
+# Applied on top of the base configs. Type "end" by hand and answer y when FortiOS asks to confirm the Syslog port.
+config log syslogd setting
+ set status enable
+ set server "192.168.80.10"
+ set port 5514
+ set source-ip 192.168.80.1        # BR1: 192.168.110.1, BR2: 192.168.210.1
+end
+config log syslogd filter
+ set severity information
+end
+config log setting
+ set fwpolicy-implicit-log enable
+end
+config system global
+ set admintimeout 10
+ set admin-lockout-threshold 3
+ set admin-lockout-duration 60
+end
+# DoS policy on the guest VLAN: configured, effect under a flood NOT proven (see README).
+config firewall DoS-policy
+ edit 1
+  set interface "VLAN40_GUEST"
+  set srcaddr "all"
+  set dstaddr "all"
+  set service "ALL"
+  config anomaly
+   edit "icmp_flood"
+    set status enable
+    set log enable
+    set action block
+    set threshold 50
+   next
+  end
+ next
+end

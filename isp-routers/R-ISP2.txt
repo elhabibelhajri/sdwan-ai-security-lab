@@ -1,0 +1,18 @@
+enable
+configure terminal
+hostname R-ISP2
+no ip domain-lookup
+interface GigabitEthernet0/0
+ description TO_R-HQ_WAN2
+ ip address 100.65.1.1 255.255.255.252
+ no shutdown
+interface GigabitEthernet0/1
+ description TO_R-BR1_WAN2
+ ip address 100.65.1.5 255.255.255.252
+ no shutdown
+interface GigabitEthernet0/2
+ description TO_R-BR2_WAN2
+ ip address 100.65.1.9 255.255.255.252
+ no shutdown
+end
+write memory

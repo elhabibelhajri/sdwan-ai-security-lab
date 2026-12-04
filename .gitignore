@@ -1,0 +1,11 @@
+.env
+ubuntu_ai/data/
+*.joblib
+*.jsonl
+*.qcow2
+*.vmdk
+*.iso
+*.image
+*.bin
+*.gns3project
+__pycache__/

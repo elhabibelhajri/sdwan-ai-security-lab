@@ -1,0 +1,15 @@
+# Use ONLY if "set sdwan-zone ?" is not accepted in config router static (FGT-HQ shown, repeat for every remote network).
+# First delete the sdwan-zone routes (110,120,210,220) then:
+config router static
+ edit 1110
+  set dst 192.168.110.0 255.255.255.0
+  set device "HQ-BR1-W1"
+  set distance 10
+ next
+ edit 1111
+  set dst 192.168.110.0 255.255.255.0
+  set device "HQ-BR1-W2"
+  set distance 20
+ next
+end
+# Same idea for 192.168.120.0 (BR1), 192.168.210.0 and 192.168.220.0 (BR2). On branches: routes to 192.168.10/20/30/70/80.0 via the two tunnel interfaces.

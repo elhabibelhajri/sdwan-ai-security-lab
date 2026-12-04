@@ -1,0 +1,11 @@
+PC-ADMIN:     ip 192.168.10.10/24 192.168.10.1     then: save
+PC-IT:        ip 192.168.20.10/24 192.168.20.1     then: save
+SERVER-HQ:    ip 192.168.30.10/24 192.168.30.1     then: save
+PC-GUEST:     ip 192.168.40.10/24 192.168.40.1     then: save
+SERVER-DMZ:   ip 192.168.70.10/24 192.168.70.1     then: save
+BR1-USERS:    ip 192.168.110.10/24 192.168.110.1   then: save
+BR1-IT:       ip 192.168.120.10/24 192.168.120.1   then: save
+BR2-USERS:    ip 192.168.210.10/24 192.168.210.1   then: save
+BR2-IT:       ip 192.168.220.10/24 192.168.220.1   then: save
+(type each command on its own VPCS console)
+Ubuntu-MGMT: sudo ip addr add 192.168.99.10/24 dev eth0 ; sudo ip link set eth0 up ; ping 192.168.99.1 ; ssh labadmin@192.168.99.1

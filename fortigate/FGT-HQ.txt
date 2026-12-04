@@ -1,0 +1,546 @@
+# ===== BLOCK 1: system, interfaces =====
+config system global
+ set hostname "FGT-HQ"
+end
+config system interface
+ edit "port1"
+  set vdom "root"
+  set mode static
+  set ip 0.0.0.0 0.0.0.0
+  set allowaccess ping
+  set alias "LAN_TRUNK"
+ next
+ edit "port2"
+  set vdom "root"
+  set alias "WAN1_ISP1"
+  set mode static
+  set ip 100.64.1.2 255.255.255.252
+  set allowaccess ping
+ next
+ edit "port3"
+  set vdom "root"
+  set alias "WAN2_ISP2"
+  set mode static
+  set ip 100.65.1.2 255.255.255.252
+  set allowaccess ping
+ next
+ edit "port4"
+  set vdom "root"
+  set alias "MANAGEMENT"
+  set mode static
+  set ip 192.168.99.1 255.255.255.0
+  set allowaccess ping https ssh
+ next
+ edit "VLAN10_ADMIN"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 10
+  set ip 192.168.10.1 255.255.255.0
+  set allowaccess ping https ssh
+ next
+ edit "VLAN20_IT"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 20
+  set ip 192.168.20.1 255.255.255.0
+  set allowaccess ping https ssh
+ next
+ edit "VLAN30_SERVERS"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 30
+  set ip 192.168.30.1 255.255.255.0
+  set allowaccess ping
+ next
+ edit "VLAN40_GUEST"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 40
+  set ip 192.168.40.1 255.255.255.0
+  set allowaccess ping
+ next
+ edit "VLAN70_DMZ"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 70
+  set ip 192.168.70.1 255.255.255.0
+  set allowaccess ping
+ next
+ edit "VLAN80_AI"
+  set vdom "root"
+  set interface "port1"
+  set vlanid 80
+  set ip 192.168.80.1 255.255.255.0
+  set allowaccess ping
+ next
+end
+# ===== BLOCK 2: underlay /32 routes (to branch WAN addresses) =====
+config router static
+ edit 1
+  set dst 100.64.1.6 255.255.255.255
+  set gateway 100.64.1.1
+  set device "port2"
+ next
+ edit 2
+  set dst 100.64.1.10 255.255.255.255
+  set gateway 100.64.1.1
+  set device "port2"
+ next
+ edit 3
+  set dst 100.65.1.6 255.255.255.255
+  set gateway 100.65.1.1
+  set device "port3"
+ next
+ edit 4
+  set dst 100.65.1.10 255.255.255.255
+  set gateway 100.65.1.1
+  set device "port3"
+ next
+end
+# ===== BLOCK 3: DHCP =====
+config system dhcp server
+ edit 10
+  set interface "VLAN10_ADMIN"
+  set default-gateway 192.168.10.1
+  set netmask 255.255.255.0
+  config ip-range
+   edit 1
+    set start-ip 192.168.10.20
+    set end-ip 192.168.10.200
+   next
+  end
+ next
+ edit 20
+  set interface "VLAN20_IT"
+  set default-gateway 192.168.20.1
+  set netmask 255.255.255.0
+  config ip-range
+   edit 1
+    set start-ip 192.168.20.20
+    set end-ip 192.168.20.200
+   next
+  end
+ next
+ edit 40
+  set interface "VLAN40_GUEST"
+  set default-gateway 192.168.40.1
+  set netmask 255.255.255.0
+  config ip-range
+   edit 1
+    set start-ip 192.168.40.20
+    set end-ip 192.168.40.200
+   next
+  end
+ next
+end
+# ===== STOP HERE: ping 100.64.1.1 / 100.65.1.1 and the branch WAN IPs must work before continuing =====
+# ===== BLOCK 4: IPsec phase1 (4 tunnels) =====
+config vpn ipsec phase1-interface
+ edit "HQ-BR1-W1"
+  set interface "port2"
+  set ike-version 2
+  set peertype any
+  set remote-gw 100.64.1.6
+  set proposal aes256-sha256
+  set dhgrp 14
+  set dpd on-idle
+  set add-route disable
+  set psksecret LAB_CHANGE_ME_BR1_WAN1_32PLUS_CHARS
+ next
+ edit "HQ-BR1-W2"
+  set interface "port3"
+  set ike-version 2
+  set peertype any
+  set remote-gw 100.65.1.6
+  set proposal aes256-sha256
+  set dhgrp 14
+  set dpd on-idle
+  set add-route disable
+  set psksecret LAB_CHANGE_ME_BR1_WAN2_32PLUS_CHARS
+ next
+ edit "HQ-BR2-W1"
+  set interface "port2"
+  set ike-version 2
+  set peertype any
+  set remote-gw 100.64.1.10
+  set proposal aes256-sha256
+  set dhgrp 14
+  set dpd on-idle
+  set add-route disable
+  set psksecret LAB_CHANGE_ME_BR2_WAN1_32PLUS_CHARS
+ next
+ edit "HQ-BR2-W2"
+  set interface "port3"
+  set ike-version 2
+  set peertype any
+  set remote-gw 100.65.1.10
+  set proposal aes256-sha256
+  set dhgrp 14
+  set dpd on-idle
+  set add-route disable
+  set psksecret LAB_CHANGE_ME_BR2_WAN2_32PLUS_CHARS
+ next
+end
+config vpn ipsec phase2-interface
+ edit "HQ-BR1-W1-P2"
+  set phase1name "HQ-BR1-W1"
+  set proposal aes256-sha256
+  set src-subnet 0.0.0.0 0.0.0.0
+  set dst-subnet 0.0.0.0 0.0.0.0
+  set auto-negotiate enable
+ next
+ edit "HQ-BR1-W2-P2"
+  set phase1name "HQ-BR1-W2"
+  set proposal aes256-sha256
+  set src-subnet 0.0.0.0 0.0.0.0
+  set dst-subnet 0.0.0.0 0.0.0.0
+  set auto-negotiate enable
+ next
+ edit "HQ-BR2-W1-P2"
+  set phase1name "HQ-BR2-W1"
+  set proposal aes256-sha256
+  set src-subnet 0.0.0.0 0.0.0.0
+  set dst-subnet 0.0.0.0 0.0.0.0
+  set auto-negotiate enable
+ next
+ edit "HQ-BR2-W2-P2"
+  set phase1name "HQ-BR2-W2"
+  set proposal aes256-sha256
+  set src-subnet 0.0.0.0 0.0.0.0
+  set dst-subnet 0.0.0.0 0.0.0.0
+  set auto-negotiate enable
+ next
+end
+# ===== BLOCK 5: tunnel interface IPs (needed for SD-WAN health-checks) =====
+config system interface
+ edit "HQ-BR1-W1"
+  set ip 10.255.11.1 255.255.255.255
+  set remote-ip 10.255.11.2 255.255.255.255
+  set allowaccess ping
+ next
+ edit "HQ-BR1-W2"
+  set ip 10.255.12.1 255.255.255.255
+  set remote-ip 10.255.12.2 255.255.255.255
+  set allowaccess ping
+ next
+ edit "HQ-BR2-W1"
+  set ip 10.255.21.1 255.255.255.255
+  set remote-ip 10.255.21.2 255.255.255.255
+  set allowaccess ping
+ next
+ edit "HQ-BR2-W2"
+  set ip 10.255.22.1 255.255.255.255
+  set remote-ip 10.255.22.2 255.255.255.255
+  set allowaccess ping
+ next
+end
+# ===== BLOCK 6: address objects =====
+config firewall address
+ edit "BR1_USERS"
+  set subnet 192.168.110.0 255.255.255.0
+ next
+ edit "BR1_IT"
+  set subnet 192.168.120.0 255.255.255.0
+ next
+ edit "BR2_USERS"
+  set subnet 192.168.210.0 255.255.255.0
+ next
+ edit "BR2_IT"
+  set subnet 192.168.220.0 255.255.255.0
+ next
+end
+config firewall addrgrp
+ edit "BR1_LANS"
+  set member "BR1_USERS" "BR1_IT"
+ next
+ edit "BR2_LANS"
+  set member "BR2_USERS" "BR2_IT"
+ next
+end
+# ===== BLOCK 7: SD-WAN =====
+config system sdwan
+ set status enable
+ config zone
+  edit "BR1-SDWAN"
+  next
+  edit "BR2-SDWAN"
+  next
+ end
+ config members
+  edit 10
+   set interface "HQ-BR1-W1"
+   set zone "BR1-SDWAN"
+  next
+  edit 11
+   set interface "HQ-BR1-W2"
+   set zone "BR1-SDWAN"
+  next
+  edit 20
+   set interface "HQ-BR2-W1"
+   set zone "BR2-SDWAN"
+  next
+  edit 21
+   set interface "HQ-BR2-W2"
+   set zone "BR2-SDWAN"
+  next
+ end
+ config health-check
+  edit "BR1_SLA"
+   set server "192.168.110.1"
+   set protocol ping
+   set interval 1000
+   set failtime 5
+   set recoverytime 5
+   set members 10 11
+   config sla
+    edit 1
+     set link-cost-factor latency packet-loss
+     set latency-threshold 200
+     set packetloss-threshold 10
+    next
+   end
+  next
+  edit "BR2_SLA"
+   set server "192.168.210.1"
+   set protocol ping
+   set interval 1000
+   set failtime 5
+   set recoverytime 5
+   set members 20 21
+   config sla
+    edit 1
+     set link-cost-factor latency packet-loss
+     set latency-threshold 200
+     set packetloss-threshold 10
+    next
+   end
+  next
+ end
+ config service
+  edit 10
+   set name "BR1-WAN1-FIRST"
+   set mode sla
+   set dst "BR1_LANS"
+   config sla
+    edit "BR1_SLA"
+     set id 1
+    next
+   end
+   set priority-members 10 11
+  next
+  edit 20
+   set name "BR2-WAN1-FIRST"
+   set mode sla
+   set dst "BR2_LANS"
+   config sla
+    edit "BR2_SLA"
+     set id 1
+    next
+   end
+   set priority-members 20 21
+  next
+ end
+end
+# ===== BLOCK 8: overlay routes (needs: set sdwan-zone ? supported). Otherwise use ALT file =====
+config router static
+ edit 110
+  set dst 192.168.110.0 255.255.255.0
+  set sdwan-zone "BR1-SDWAN"
+ next
+ edit 120
+  set dst 192.168.120.0 255.255.255.0
+  set sdwan-zone "BR1-SDWAN"
+ next
+ edit 210
+  set dst 192.168.210.0 255.255.255.0
+  set sdwan-zone "BR2-SDWAN"
+ next
+ edit 220
+  set dst 192.168.220.0 255.255.255.0
+  set sdwan-zone "BR2-SDWAN"
+ next
+end
+# ===== BLOCK 9: policies =====
+config firewall service custom
+ edit "SYSLOG-5514"
+  set udp-portrange 5514
+ next
+end
+config firewall policy
+ edit 10
+  set name "ADMIN_TO_SERVERS"
+  set srcintf "VLAN10_ADMIN"
+  set dstintf "VLAN30_SERVERS"
+  set srcaddr "all"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS" "SSH"
+  set logtraffic all
+ next
+ edit 11
+  set name "IT_TO_SERVERS"
+  set srcintf "VLAN20_IT"
+  set dstintf "VLAN30_SERVERS"
+  set srcaddr "all"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS" "SSH"
+  set logtraffic all
+ next
+ edit 12
+  set name "IT_TO_AI"
+  set srcintf "VLAN20_IT"
+  set dstintf "VLAN80_AI"
+  set srcaddr "all"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS"
+  set logtraffic all
+ next
+ edit 13
+  set name "ADMIN_TO_DMZ"
+  set srcintf "VLAN10_ADMIN"
+  set dstintf "VLAN70_DMZ"
+  set srcaddr "all"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS"
+  set logtraffic all
+ next
+ edit 14
+  set name "AI_TO_SERVERS"
+  set srcintf "VLAN80_AI"
+  set dstintf "VLAN30_SERVERS"
+  set srcaddr "all"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING"
+  set logtraffic all
+ next
+ edit 100
+  set name "IT_TO_BR1"
+  set srcintf "VLAN20_IT"
+  set dstintf "BR1-SDWAN"
+  set srcaddr "all"
+  set dstaddr "BR1_LANS"
+  set action accept
+  set schedule "always"
+  set service "ALL"
+  set logtraffic all
+ next
+ edit 101
+  set name "ADMIN_TO_BR1"
+  set srcintf "VLAN10_ADMIN"
+  set dstintf "BR1-SDWAN"
+  set srcaddr "all"
+  set dstaddr "BR1_LANS"
+  set action accept
+  set schedule "always"
+  set service "PING" "SSH"
+  set logtraffic all
+ next
+ edit 102
+  set name "AI_TO_BR1"
+  set srcintf "VLAN80_AI"
+  set dstintf "BR1-SDWAN"
+  set srcaddr "all"
+  set dstaddr "BR1_LANS"
+  set action accept
+  set schedule "always"
+  set service "PING"
+  set logtraffic all
+ next
+ edit 103
+  set name "BR1_TO_SERVERS"
+  set srcintf "BR1-SDWAN"
+  set dstintf "VLAN30_SERVERS"
+  set srcaddr "BR1_LANS"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS"
+  set logtraffic all
+ next
+ edit 104
+  set name "BR1_TO_AI_SYSLOG"
+  set srcintf "BR1-SDWAN"
+  set dstintf "VLAN80_AI"
+  set srcaddr "BR1_LANS"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "SYSLOG-5514" "PING"
+  set logtraffic all
+ next
+ edit 200
+  set name "IT_TO_BR2"
+  set srcintf "VLAN20_IT"
+  set dstintf "BR2-SDWAN"
+  set srcaddr "all"
+  set dstaddr "BR2_LANS"
+  set action accept
+  set schedule "always"
+  set service "ALL"
+  set logtraffic all
+ next
+ edit 201
+  set name "ADMIN_TO_BR2"
+  set srcintf "VLAN10_ADMIN"
+  set dstintf "BR2-SDWAN"
+  set srcaddr "all"
+  set dstaddr "BR2_LANS"
+  set action accept
+  set schedule "always"
+  set service "PING" "SSH"
+  set logtraffic all
+ next
+ edit 202
+  set name "AI_TO_BR2"
+  set srcintf "VLAN80_AI"
+  set dstintf "BR2-SDWAN"
+  set srcaddr "all"
+  set dstaddr "BR2_LANS"
+  set action accept
+  set schedule "always"
+  set service "PING"
+  set logtraffic all
+ next
+ edit 203
+  set name "BR2_TO_SERVERS"
+  set srcintf "BR2-SDWAN"
+  set dstintf "VLAN30_SERVERS"
+  set srcaddr "BR2_LANS"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "PING" "HTTP" "HTTPS"
+  set logtraffic all
+ next
+ edit 204
+  set name "BR2_TO_AI_SYSLOG"
+  set srcintf "BR2-SDWAN"
+  set dstintf "VLAN80_AI"
+  set srcaddr "BR2_LANS"
+  set dstaddr "all"
+  set action accept
+  set schedule "always"
+  set service "SYSLOG-5514" "PING"
+  set logtraffic all
+ next
+end
+# ===== BLOCK 10: syslog to Ubuntu-AI =====
+config log syslogd setting
+ set status enable
+ set server "192.168.80.10"
+ set mode udp
+ set port 5514
+ set source-ip 192.168.80.1
+end
+config log syslogd filter
+ set severity information
+end
